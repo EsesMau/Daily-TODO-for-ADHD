@@ -1,0 +1,2096 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Stickd — ADHD Todo Nástěnka</title>
+
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Permanent+Marker&family=Black+Han+Sans&family=Lemon&display=swap" rel="stylesheet">
+
+  <style>
+    /* ============================================================
+       CSS VARIABLES — change these to theme the whole app
+       ============================================================ */
+    :root {
+      --bg: #1a1a1e;
+      --bg2: #242428;
+      --text: #f0ece4;
+      --muted: #8a8690;
+      --border: #333338;
+      --shadow: rgba(0, 0, 0, 0.35);
+      --done-green: #22c55e;
+      --accent-yellow: #fbbf24;
+      --accent-pink: #f472b6;
+      --accent-orange: #fb923c;
+    }
+
+    /* ============================================================
+       RESET & BASE
+       ============================================================ */
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Calibri', 'Segoe UI', 'Helvetica Neue', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ============================================================
+       LIGHT THEME OVERRIDE
+       ============================================================ */
+    body.light {
+      --bg: #f5f3ee;
+      --bg2: #ffffff;
+      --text: #1a1a1e;
+      --muted: #7a7680;
+      --border: #e0ddd6;
+      --shadow: rgba(0, 0, 0, 0.1);
+    }
+    body.light .note-text { color: #1a1a1e; }
+
+    /* ============================================================
+       HEADER
+       ============================================================ */
+    .header {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 20px;
+      background: var(--bg2);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      gap: 10px;
+    }
+
+    .header-left,
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .header-right { flex-shrink: 0; }
+
+    /* --- Time List Button --- */
+    .timelist-btn {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.25s;
+      white-space: nowrap;
+    }
+    .timelist-btn:hover { color: var(--text); border-color: var(--muted); }
+    .timelist-btn.active {
+      color: var(--accent-yellow);
+      border-color: var(--accent-yellow);
+      background: rgba(251, 191, 36, 0.08);
+    }
+    .timelist-btn svg { width: 16px; height: 16px; flex-shrink: 0; }
+
+    /* --- Done Counter (header) --- */
+    .done-counter {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 14px;
+      border-radius: 10px;
+      background: rgba(34, 197, 94, 0.1);
+      border: 1px solid rgba(34, 197, 94, 0.25);
+      color: var(--done-green);
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: all 0.25s;
+      user-select: none;
+    }
+    .done-counter:hover { background: rgba(34, 197, 94, 0.18); }
+    .done-counter.active { background: rgba(34, 197, 94, 0.22); border-color: var(--done-green); }
+    .done-counter svg { width: 16px; height: 16px; }
+    .done-count-num { font-size: 17px; font-weight: 900; }
+
+    /* --- Mode Toggle (Grid / Chaos) --- */
+    .mode-toggle {
+      display: flex;
+      background: var(--bg);
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .mode-btn {
+      padding: 8px 14px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.25s;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .mode-btn.active { background: var(--border); color: var(--text); }
+    .mode-btn svg { width: 16px; height: 16px; }
+
+    /* --- Theme Toggle --- */
+    .theme-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.25s;
+    }
+    .theme-btn:hover { color: var(--text); border-color: var(--muted); }
+    .theme-btn svg { width: 18px; height: 18px; }
+
+    /* ============================================================
+       BOARD (main area where notes live)
+       ============================================================ */
+    .board {
+      padding: 28px 20px 120px;
+      min-height: calc(100vh - 60px);
+      cursor: crosshair; /* hint: click to create */
+    }
+
+    .board.grid-mode {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 20px;
+      align-items: start;
+    }
+
+    .board.chaos-mode {
+      position: relative;
+      min-height: 100vh;
+    }
+
+    .board.hidden,
+    .timelist-panel.hidden,
+    .done-panel.hidden { display: none; }
+
+    /* ============================================================
+       STICKY NOTE
+       ============================================================ */
+    .note {
+      border-radius: 6px;
+      padding: 20px 16px 36px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      position: relative;
+      cursor: grab;
+      transition: transform 0.2s, box-shadow 0.2s;
+      box-shadow: 3px 3px 12px var(--shadow);
+      word-break: break-word;
+      overflow: visible;
+    }
+
+    .note:hover {
+      box-shadow: 5px 8px 20px var(--shadow);
+    }
+
+    /* Grid mode: hover lifts the note */
+    .board.grid-mode .note:hover {
+      transform: translateY(-3px) scale(1.015);
+    }
+
+    .note.dragging {
+      opacity: 0.85;
+      z-index: 1000;
+      cursor: grabbing;
+      box-shadow: 8px 12px 30px var(--shadow);
+      transform: scale(1.04) !important;
+      transition: box-shadow 0.15s, opacity 0.15s;
+    }
+
+    /* --- Note Sizes --- */
+    .note.size-small  { min-height: 140px; }
+    .note.size-medium { min-height: 200px; }
+    .note.size-large  { min-height: 280px; }
+
+    /* Chaos mode: notes are absolutely positioned */
+    .board.chaos-mode .note { position: absolute; }
+    .board.chaos-mode .note.size-small  { width: 180px; }
+    .board.chaos-mode .note.size-medium { width: 240px; }
+    .board.chaos-mode .note.size-large  { width: 320px; }
+
+    /* Chaos mode: hover needs !important to override inline rotate */
+    .board.chaos-mode .note:hover {
+      filter: brightness(1.05);
+    }
+
+    /* --- Note Text --- */
+    .note-text {
+      font-family: 'Calibri', 'Segoe UI', 'Helvetica Neue', sans-serif;
+      color: #1a1a1e;
+      line-height: 1.4;
+      width: 100%;
+      font-weight: 700;
+    }
+
+    /* --- Per-Note Style Options (can be applied to ANY note) --- */
+    .note.style-bold .note-text {
+      font-family: 'Black Han Sans', sans-serif;
+      font-weight: 900;
+      letter-spacing: 0.5px;
+    }
+
+    .note.style-underline .note-text {
+      text-decoration: underline;
+      text-decoration-thickness: 3px;
+      text-underline-offset: 4px;
+    }
+
+    .note.style-saturated {
+      filter: saturate(1.6) contrast(1.1);
+    }
+
+    /* --- Priority: Minimal (greyscale) --- */
+    .note.priority-minimal {
+      filter: grayscale(85%) brightness(0.85);
+      opacity: 0.7;
+    }
+    /* Saturated + minimal combo */
+    .note.priority-minimal.style-saturated {
+      filter: grayscale(50%) brightness(0.85) saturate(1.6);
+    }
+
+    /* --- Priority: Important --- */
+    .note.priority-important {
+      border: 3px solid rgba(255, 255, 255, 0.3);
+      box-shadow:
+        3px 3px 12px var(--shadow),
+        0 0 14px rgba(255, 50, 50, 0.2);
+    }
+
+    /* Important corner emoji (❗) */
+    .note.priority-important::after {
+      content: '❗';
+      position: absolute;
+      top: -10px;
+      right: -10px;
+      font-size: 20px;
+      z-index: 3;
+      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.4));
+    }
+
+    /* --- Glow Effect (static, toggleable on any note) --- */
+    .note.glow-on {
+      box-shadow:
+        3px 3px 12px var(--shadow),
+        0 0 18px rgba(255, 220, 60, 0.5),
+        0 0 40px rgba(255, 180, 40, 0.3),
+        0 0 70px rgba(255, 150, 30, 0.15);
+    }
+    .note.priority-important.glow-on {
+      box-shadow:
+        3px 3px 12px var(--shadow),
+        0 0 25px rgba(255, 20, 20, 0.6),
+        0 0 50px rgba(255, 60, 0, 0.35),
+        0 0 90px rgba(255, 100, 0, 0.2),
+        0 0 130px rgba(255, 50, 0, 0.1);
+    }
+    .note.priority-minimal.glow-on {
+      box-shadow:
+        3px 3px 12px var(--shadow),
+        0 0 18px rgba(180, 180, 180, 0.4),
+        0 0 40px rgba(150, 150, 150, 0.2);
+    }
+
+    /* --- Escalation Levels (for Important notes opened multiple times) --- */
+    .note.esc-2 { outline: 2px solid rgba(255,255,255,0.15); outline-offset: -2px; }
+    .note.esc-3 { outline: 3px solid rgba(255,255,255,0.2); outline-offset: -3px; }
+    .note.esc-4 {
+      outline: 3px solid rgba(255,255,255,0.3);
+      outline-offset: -3px;
+      box-shadow: 0 0 30px rgba(255,40,40,0.35), 0 0 60px rgba(255,100,0,0.15), 3px 3px 12px var(--shadow);
+    }
+    .note.esc-5 {
+      outline: 4px solid rgba(255,255,255,0.4);
+      outline-offset: -4px;
+      animation: escalationPulse 1.5s ease-in-out infinite;
+    }
+    @keyframes escalationPulse {
+      0%, 100% { box-shadow: 0 0 40px rgba(255,30,30,0.5), 0 0 80px rgba(255,80,0,0.25), 3px 3px 12px var(--shadow); }
+      50%      { box-shadow: 0 0 55px rgba(255,30,30,0.65), 0 0 100px rgba(255,80,0,0.35), 3px 3px 12px var(--shadow); }
+    }
+
+    /* --- Priority Badge (top-right label) --- */
+    .note-badge {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      padding: 2px 7px;
+      border-radius: 4px;
+      color: #1a1a1e;
+      opacity: 0.55;
+    }
+    .note-badge.important { opacity: 0.8; }
+
+    /* --- Pin (decorative circle at top) --- */
+    .note::before {
+      content: '';
+      position: absolute;
+      top: -6px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 14px;
+      height: 14px;
+      background: radial-gradient(circle, #555 30%, #333 70%);
+      border-radius: 50%;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+      z-index: 2;
+    }
+    body.light .note::before {
+      background: radial-gradient(circle, #ccc 30%, #999 70%);
+    }
+
+    /* --- Note Appear Animation --- */
+    .note.animate-in {
+      animation: noteAppear 0.35s ease-out both;
+    }
+    @keyframes noteAppear {
+      from { opacity: 0; transform: scale(0.85); }
+      to   { opacity: 1; transform: scale(1); }
+    }
+
+    /* ============================================================
+       NOTE BOTTOM BAR (actions: timer, glow, important, delete, done)
+       ============================================================ */
+    .note-bottom {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 6px;
+      min-height: 30px;
+      border-radius: 0 0 6px 6px;
+      background: rgba(0, 0, 0, 0.06);
+    }
+    .note-bottom-left,
+    .note-bottom-right {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    /* Base action button */
+    .action-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 5px;
+      border: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.15s;
+      background: rgba(0, 0, 0, 0.1);
+      color: #1a1a1e;
+      font-size: 12px;
+      padding: 0;
+    }
+    .action-btn:hover { background: rgba(0, 0, 0, 0.25); transform: scale(1.1); }
+    .action-btn svg { width: 13px; height: 13px; }
+
+    /* Done button (green) */
+    .action-btn.btn-done {
+      background: rgba(5, 150, 60, 0.45);
+      color: #fff;
+      box-shadow: 0 2px 8px rgba(5, 150, 60, 0.35);
+    }
+    .action-btn.btn-done:hover {
+      background: rgba(5, 150, 60, 0.7);
+      box-shadow: 0 3px 12px rgba(5, 150, 60, 0.5);
+    }
+
+    /* Glow toggle button (amber when active) */
+    .action-btn.btn-glow { color: rgba(26, 26, 30, 0.7); }
+    .action-btn.btn-glow.active {
+      background: rgba(255, 180, 0, 0.55);
+      color: #6b3a00;
+      box-shadow: 0 2px 10px rgba(255, 180, 0, 0.4);
+    }
+
+    /* Important toggle button (red) */
+    .action-btn.btn-important {
+      background: rgba(220, 50, 0, 0.2);
+      color: rgba(26, 26, 30, 0.7);
+      font-weight: 900;
+      font-size: 15px;
+      font-family: 'Black Han Sans', sans-serif;
+    }
+    .action-btn.btn-important:hover { background: rgba(220, 50, 0, 0.4); }
+    .action-btn.btn-important.active {
+      background: rgba(220, 50, 0, 0.6);
+      color: #fff;
+      box-shadow: 0 2px 10px rgba(220, 50, 0, 0.4);
+    }
+
+    /* Delete button (red) */
+    .action-btn.btn-delete {
+      background: rgba(220, 40, 40, 0.35);
+      color: #fff;
+      box-shadow: 0 2px 8px rgba(220, 40, 40, 0.25);
+    }
+    .action-btn.btn-delete:hover {
+      background: rgba(220, 40, 40, 0.6);
+      box-shadow: 0 3px 12px rgba(220, 40, 40, 0.4);
+    }
+
+    /* Timer button */
+    .action-btn.btn-timer {
+      font-size: 10px;
+      font-weight: 800;
+      font-family: inherit;
+      width: auto;
+      padding: 0 5px;
+    }
+    .action-btn.btn-timer.running { background: rgba(239, 68, 68, 0.2); color: #991b1b; }
+    .action-btn.btn-timer.paused  { background: rgba(251, 191, 36, 0.2); color: #7c4a00; }
+
+    /* Timer display */
+    .note-timer {
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 800;
+      color: rgba(26, 26, 30, 0.6);
+      letter-spacing: 0.5px;
+      display: flex;
+      align-items: center;
+      gap: 3px;
+    }
+    .note-timer .timer-value { font-variant-numeric: tabular-nums; }
+
+    /* ============================================================
+       FAB (floating + button)
+       ============================================================ */
+    .fab {
+      position: fixed;
+      bottom: 32px;
+      right: 32px;
+      z-index: 200;
+      width: 60px;
+      height: 60px;
+      border-radius: 16px;
+      border: none;
+      background: linear-gradient(135deg, var(--accent-yellow), var(--accent-orange));
+      color: #1a1a1e;
+      cursor: pointer;
+      box-shadow: 0 6px 24px rgba(251, 191, 36, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .fab:hover {
+      transform: scale(1.08);
+      box-shadow: 0 8px 30px rgba(251, 191, 36, 0.5);
+    }
+    .fab svg { width: 28px; height: 28px; }
+
+    /* ============================================================
+       DONE OVERLAY (big number on right side of screen)
+       ============================================================ */
+    .done-overlay {
+      position: fixed;
+      right: 28px;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 90;
+      pointer-events: none;
+      text-align: center;
+    }
+    .done-overlay-num {
+      font-family: 'Black Han Sans', sans-serif;
+      font-size: 80px;
+      color: var(--done-green);
+      line-height: 1;
+      opacity: 0.28;
+      transition: opacity 0.4s, transform 0.4s;
+    }
+    .done-overlay-label {
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 4px;
+      text-transform: uppercase;
+      color: var(--done-green);
+      opacity: 0.32;
+      transition: opacity 0.4s;
+    }
+    /* Celebration animation when marking done */
+    .done-overlay.celebrating .done-overlay-num {
+      opacity: 0.55;
+      transform: scale(1.15);
+    }
+    .done-overlay.celebrating .done-overlay-label { opacity: 0.6; }
+
+    /* ============================================================
+       SPARKLE EFFECTS (when marking done)
+       ============================================================ */
+    .sparkle-container {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 95;
+      overflow: hidden;
+    }
+    .sparkle {
+      position: absolute;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      pointer-events: none;
+      animation: sparkleFloat 1.2s ease-out forwards;
+    }
+    @keyframes sparkleFloat {
+      0%   { opacity: 1; transform: scale(1) translateY(0); }
+      100% { opacity: 0; transform: scale(0) translateY(-120px); }
+    }
+    .sparkle-star {
+      position: absolute;
+      pointer-events: none;
+      animation: sparkleStar 0.9s ease-out forwards;
+      font-size: 20px;
+    }
+    @keyframes sparkleStar {
+      0%   { opacity: 1; transform: scale(0.5) rotate(0deg) translateY(0); }
+      50%  { opacity: 1; transform: scale(1.2) rotate(90deg) translateY(-40px); }
+      100% { opacity: 0; transform: scale(0) rotate(180deg) translateY(-100px); }
+    }
+
+    /* ============================================================
+       MODAL (create / edit note dialog)
+       ============================================================ */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 500;
+      background: rgba(0, 0, 0, 0.6);
+      backdrop-filter: blur(4px);
+      align-items: center;
+      justify-content: center;
+    }
+    .modal-overlay.open { display: flex; }
+
+    .modal {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 32px;
+      width: 440px;
+      max-width: 92vw;
+      max-height: 90vh;
+      overflow-y: auto;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+      animation: modalIn 0.25s ease-out;
+    }
+    @keyframes modalIn {
+      from { opacity: 0; transform: translateY(20px) scale(0.96); }
+      to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .modal h2 {
+      font-family: 'Permanent Marker', cursive;
+      font-size: 28px;
+      margin-bottom: 24px;
+      background: linear-gradient(135deg, var(--accent-yellow), var(--accent-pink));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .form-group { margin-bottom: 16px; }
+
+    .form-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 1.2px;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .form-textarea {
+      width: 100%;
+      min-height: 80px;
+      padding: 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 15px;
+      resize: vertical;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .form-textarea:focus { border-color: var(--accent-yellow); }
+
+    /* Color picker */
+    .color-picker { display: flex; gap: 8px; flex-wrap: wrap; }
+    .color-swatch {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: 3px solid transparent;
+      cursor: pointer;
+      transition: transform 0.15s, border-color 0.15s;
+    }
+    .color-swatch:hover { transform: scale(1.12); }
+    .color-swatch.selected { border-color: var(--text); transform: scale(1.12); }
+
+    /* Option button group */
+    .option-group { display: flex; gap: 6px; flex-wrap: wrap; }
+    .option-btn {
+      flex: 1;
+      min-width: 60px;
+      padding: 9px 6px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      text-align: center;
+    }
+    .option-btn:hover { border-color: var(--muted); color: var(--text); }
+    .option-btn.selected {
+      border-color: var(--accent-yellow);
+      color: var(--accent-yellow);
+      background: rgba(251, 191, 36, 0.08);
+    }
+
+    /* Checkbox-style toggle row */
+    .checkbox-row { display: flex; gap: 10px; flex-wrap: wrap; }
+    .checkbox-toggle {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      user-select: none;
+    }
+    .checkbox-toggle:hover { border-color: var(--muted); color: var(--text); }
+    .checkbox-toggle.on {
+      border-color: var(--accent-yellow);
+      color: var(--accent-yellow);
+      background: rgba(251, 191, 36, 0.08);
+    }
+    .checkbox-toggle svg { width: 14px; height: 14px; }
+
+    /* Modal action buttons */
+    .modal-actions { display: flex; gap: 10px; margin-top: 24px; }
+    .btn {
+      flex: 1;
+      padding: 12px 20px;
+      border-radius: 10px;
+      border: none;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-save {
+      background: linear-gradient(135deg, var(--accent-yellow), var(--accent-orange));
+      color: #1a1a1e;
+    }
+    .btn-save:hover { box-shadow: 0 4px 16px rgba(251, 191, 36, 0.35); transform: translateY(-1px); }
+    .btn-cancel {
+      background: var(--bg);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+    .btn-cancel:hover { color: var(--text); border-color: var(--muted); }
+    .btn-modal-delete {
+      background: rgba(239, 68, 68, 0.12);
+      color: #ef4444;
+      border: 1px solid rgba(239, 68, 68, 0.25);
+    }
+    .btn-modal-delete:hover { background: rgba(239, 68, 68, 0.2); }
+
+    /* ============================================================
+       EMPTY STATE (shown when no notes exist)
+       ============================================================ */
+    .empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 60vh;
+      text-align: center;
+      color: var(--muted);
+      grid-column: 1 / -1; /* span full grid width */
+    }
+    .empty-state svg { width: 80px; height: 80px; margin-bottom: 20px; opacity: 0.3; }
+    .empty-state h3 {
+      font-family: 'Lemon', cursive;
+      font-size: 34px;
+      color: var(--text);
+      margin-bottom: 10px;
+    }
+    .empty-state p { font-size: 15px; max-width: 320px; }
+
+    /* ============================================================
+       TIME LIST PANEL
+       ============================================================ */
+    .timelist-panel,
+    .done-panel {
+      padding: 28px 20px 120px;
+      min-height: calc(100vh - 60px);
+      max-width: 900px;
+      margin: 0 auto;
+    }
+
+    .tl-section-title {
+      font-size: 12px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: var(--muted);
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .tl-section-title.done-section { color: var(--done-green); border-color: rgba(34, 197, 94, 0.2); }
+
+    .tl-item {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 14px 16px;
+      border-radius: 10px;
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      margin-bottom: 8px;
+      transition: all 0.2s;
+    }
+    .tl-item:hover { border-color: var(--muted); }
+    .tl-item.done-item { opacity: 0.6; }
+    .tl-item.done-item .tl-text { text-decoration: line-through; }
+
+    /* Color dot — bigger so it's more visible */
+    .tl-color-dot {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      flex-shrink: 0;
+    }
+
+    .tl-body { flex: 1; min-width: 0; }
+    .tl-text {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .tl-meta {
+      font-size: 11px;
+      color: var(--muted);
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 2px;
+    }
+    .tl-priority-badge {
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+    .tl-priority-badge.important { background: rgba(239,68,68,0.15); color: #ef4444; }
+    .tl-priority-badge.normal    { background: rgba(251,191,36,0.12); color: var(--accent-yellow); }
+    .tl-priority-badge.minimal   { background: rgba(140,140,140,0.12); color: var(--muted); }
+    .tl-priority-badge.done      { background: rgba(34,197,94,0.12); color: var(--done-green); }
+
+    /* ============================================================
+       DONE PANEL (list of completed notes)
+       ============================================================ */
+    .done-panel-header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+    .done-panel-header h2 {
+      font-family: 'Permanent Marker', cursive;
+      font-size: 32px;
+      color: var(--done-green);
+    }
+    .back-btn {
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      font-size: 13px;
+      cursor: pointer;
+      font-family: inherit;
+      font-weight: 600;
+      transition: all 0.2s;
+    }
+    .back-btn:hover { color: var(--text); border-color: var(--muted); }
+
+    .done-note-card {
+      border-radius: 8px;
+      padding: 16px 18px;
+      margin-bottom: 12px;
+      opacity: 0.75;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .done-note-card .done-card-body { flex: 1; }
+    .done-note-card .done-card-text {
+      font-family: inherit;
+      color: #1a1a1e;
+      line-height: 1.35;
+      text-decoration: line-through;
+      text-decoration-thickness: 2px;
+      font-weight: 700;
+    }
+    .done-note-card .done-card-meta {
+      font-size: 11px;
+      color: rgba(26, 26, 30, 0.55);
+      margin-top: 8px;
+    }
+    .revive-btn {
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: none;
+      background: rgba(0, 0, 0, 0.12);
+      color: #1a1a1e;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s;
+      white-space: nowrap;
+    }
+    .revive-btn:hover { background: rgba(0, 0, 0, 0.25); transform: scale(1.05); }
+
+    /* ============================================================
+       DEV TOOLS (Ctrl+Shift+D)
+       ============================================================ */
+    .dev-bar {
+      position: fixed;
+      bottom: 32px;
+      left: 20px;
+      z-index: 300;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .dev-bar button {
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid #555;
+      background: #2a2a2e;
+      color: #ccc;
+      font-size: 11px;
+      font-family: monospace;
+      cursor: pointer;
+      text-align: left;
+    }
+    .dev-bar button:hover { background: #3a3a3e; border-color: var(--accent-yellow); color: var(--accent-yellow); }
+    .dev-bar.hidden { display: none; }
+
+    /* ============================================================
+       RESPONSIVE
+       ============================================================ */
+    @media (max-width: 700px) {
+      .header { padding: 10px 12px; gap: 6px; flex-wrap: wrap; }
+      .board { padding: 20px 12px 120px; }
+      .board.grid-mode { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+      .modal { padding: 24px; }
+      .fab { bottom: 24px; right: 24px; width: 54px; height: 54px; }
+      .done-overlay { right: 12px; }
+      .done-overlay-num { font-size: 56px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ============================================================
+       HEADER BAR
+       ============================================================ -->
+  <header class="header">
+    <div class="header-left">
+      <button class="timelist-btn" id="timelistBtn" onclick="toggleTimeList()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+        </svg>
+        <span>Časový přehled</span>
+      </button>
+    </div>
+    <div class="header-right">
+      <!-- Done counter — clickable to open Done panel -->
+      <div class="done-counter" id="doneCounter" onclick="toggleDonePanel()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <polyline points="20 6 9 17 4 12"/>
+        </svg>
+        <span>Hotovo</span>
+        <span class="done-count-num" id="doneCountNum">0</span>
+      </div>
+
+      <!-- Mode toggle -->
+      <div class="mode-toggle" id="modeToggle">
+        <button class="mode-btn active" data-mode="grid" onclick="setMode('grid')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
+            <rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>
+          </svg>Mřížka
+        </button>
+        <button class="mode-btn" data-mode="chaos" onclick="setMode('chaos')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M4 4h6v6H4zM14 4h6v4h-6zM4 14h6v4H4zM14 12h6v8h-6z"/>
+          </svg>Chaos
+        </button>
+      </div>
+
+      <!-- Theme toggle -->
+      <button class="theme-btn" onclick="toggleTheme()" title="Přepnout motiv">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ============================================================
+       MAIN AREAS (only one visible at a time)
+       ============================================================ -->
+  <div class="board grid-mode" id="board"></div>
+  <div class="timelist-panel hidden" id="timelistPanel"></div>
+  <div class="done-panel hidden" id="donePanel"></div>
+
+  <!-- Done overlay (right side watermark) -->
+  <div class="done-overlay" id="doneOverlay">
+    <div class="done-overlay-num" id="doneOverlayNum">0</div>
+    <div class="done-overlay-label">Hotovo</div>
+  </div>
+
+  <!-- Sparkle container for celebration effects -->
+  <div class="sparkle-container" id="sparkleContainer"></div>
+
+  <!-- Floating Action Button (+) -->
+  <button class="fab" id="fabBtn" onclick="openModal()" title="Přidat poznámku">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+      <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+    </svg>
+  </button>
+
+  <!-- Dev Tools (Ctrl+Shift+D) -->
+  <div class="dev-bar hidden" id="devBar">
+    <button onclick="devSimulateOpening()">⚡ +1 Otevření (důležité)</button>
+    <button onclick="devResetOpenings()">↺ Reset otevření</button>
+    <button onclick="devToggleBar()">✕ Zavřít</button>
+  </div>
+
+  <!-- ============================================================
+       MODAL (Create / Edit Note)
+       ============================================================ -->
+  <div class="modal-overlay" id="modalOverlay" onclick="if(event.target===this)closeModal()">
+    <div class="modal">
+      <h2 id="modalTitle">Nová poznámka</h2>
+
+      <!-- Text -->
+      <div class="form-group">
+        <label class="form-label">Co máš na mysli?</label>
+        <textarea class="form-textarea" id="noteText" placeholder="Napiš svůj úkol..." maxlength="300"></textarea>
+      </div>
+
+      <!-- Color -->
+      <div class="form-group">
+        <label class="form-label">Barva</label>
+        <div class="color-picker" id="colorPicker"></div>
+      </div>
+
+      <!-- Size -->
+      <div class="form-group">
+        <label class="form-label">Velikost</label>
+        <div class="option-group">
+          <button class="option-btn" data-size="small" onclick="selectOption('size','small',this)">Malá</button>
+          <button class="option-btn selected" data-size="medium" onclick="selectOption('size','medium',this)">Střední</button>
+          <button class="option-btn" data-size="large" onclick="selectOption('size','large',this)">Velká</button>
+        </div>
+      </div>
+
+      <!-- Font Size -->
+      <div class="form-group">
+        <label class="form-label">Velikost písma</label>
+        <div class="option-group">
+          <button class="option-btn" data-fontsize="16" onclick="selectOption('fontsize','16',this)">Malé</button>
+          <button class="option-btn selected" data-fontsize="22" onclick="selectOption('fontsize','22',this)">Střední</button>
+          <button class="option-btn" data-fontsize="44" onclick="selectOption('fontsize','44',this)">Velké</button>
+        </div>
+      </div>
+
+      <!-- Priority -->
+      <div class="form-group">
+        <label class="form-label">Priorita</label>
+        <div class="option-group">
+          <button class="option-btn" data-priority="minimal" onclick="selectOption('priority','minimal',this)">Minimální</button>
+          <button class="option-btn selected" data-priority="normal" onclick="selectOption('priority','normal',this)">Normální</button>
+          <button class="option-btn" data-priority="important" onclick="selectOption('priority','important',this)">Důležitá</button>
+        </div>
+      </div>
+
+      <!-- Text Style (available for ALL notes) -->
+      <div class="form-group">
+        <label class="form-label">Styl textu</label>
+        <div class="checkbox-row">
+          <div class="checkbox-toggle" id="toggleBold" onclick="toggleStyle('bold')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M6 4h8a4 4 0 014 4 4 4 0 01-4 4H6z"/><path d="M6 12h9a4 4 0 014 4 4 4 0 01-4 4H6z"/></svg>
+            Tučné
+          </div>
+          <div class="checkbox-toggle" id="toggleUnderline" onclick="toggleStyle('underline')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3v7a6 6 0 006 6 6 6 0 006-6V3"/><line x1="4" y1="21" x2="20" y2="21"/></svg>
+            Podtržené
+          </div>
+          <div class="checkbox-toggle" id="toggleSaturated" onclick="toggleStyle('saturated')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/></svg>
+            Sytá barva
+          </div>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="modal-actions">
+        <button class="btn btn-cancel" onclick="closeModal()">Zrušit</button>
+        <button class="btn btn-modal-delete" id="modalDeleteBtn" style="display:none" onclick="deleteNote()">Smazat</button>
+        <button class="btn btn-save" onclick="saveNote()">Uložit</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       JAVASCRIPT
+       ============================================================ -->
+  <script>
+    /* ==========================================================
+       COLOR DEFINITIONS
+       Each color has: name, vivid, pastel, grey, escalation levels
+       ========================================================== */
+    const COLORS = [
+      { name: 'yellow', vivid: '#f59e0b', pastel: '#fde68a', grey: '#a8a8a0', lv: ['#f59e0b','#eab308','#facc15','#fde047','#fff200'] },
+      { name: 'pink',   vivid: '#ec4899', pastel: '#f9a8d4', grey: '#a0a0a0', lv: ['#ec4899','#f43f8a','#ff2d8a','#ff1493','#ff0080'] },
+      { name: 'blue',   vivid: '#3b82f6', pastel: '#93c5fd', grey: '#9a9aa0', lv: ['#3b82f6','#2563eb','#1d4ed8','#0040ff','#0066ff'] },
+      { name: 'green',  vivid: '#22c55e', pastel: '#86efac', grey: '#9aa09a', lv: ['#22c55e','#16a34a','#00d45a','#00ff5e','#00ff80'] },
+      { name: 'orange', vivid: '#f97316', pastel: '#fdba74', grey: '#a8a098', lv: ['#f97316','#ea580c','#ff5500','#ff6600','#ff4400'] },
+      { name: 'red',    vivid: '#ef4444', pastel: '#fca5a5', grey: '#a09898', lv: ['#ef4444','#dc2626','#ff0000','#ee0000','#dd0000'] },
+      { name: 'purple', vivid: '#a855f7', pastel: '#d8b4fe', grey: '#9a98a8', lv: ['#a855f7','#9333ea','#8b00ff','#7700ff','#6600ee'] },
+      { name: 'cyan',   vivid: '#06b6d4', pastel: '#a5f3fc', grey: '#98a8a8', lv: ['#06b6d4','#0891b2','#00c8e0','#00e5ff','#00ffff'] },
+      { name: 'lime',   vivid: '#84cc16', pastel: '#d9f99d', grey: '#a0a898', lv: ['#84cc16','#65a30d','#76d400','#88ee00','#99ff00'] },
+      { name: 'white',  vivid: '#f0f0f0', pastel: '#ffffff', grey: '#c0c0c0', lv: ['#f0f0f0','#f5f5f5','#fafafa','#fff','#fff'] },
+    ];
+
+    /* ==========================================================
+       ESCALATION LEVELS (for Important notes)
+       Each opening increases scale and font size
+       ========================================================== */
+    const ESCALATION = [
+      { scale: 1.00, fontBoost: 0  },  // level 1
+      { scale: 1.06, fontBoost: 3  },  // level 2
+      { scale: 1.14, fontBoost: 7  },  // level 3
+      { scale: 1.22, fontBoost: 11 },  // level 4
+      { scale: 1.32, fontBoost: 16 },  // level 5 (max)
+    ];
+
+    /* ==========================================================
+       APP STATE (loaded from localStorage)
+       ========================================================== */
+    let notes     = JSON.parse(localStorage.getItem('stickd-notes')     || '[]');
+    let doneNotes = JSON.parse(localStorage.getItem('stickd-done')      || '[]');
+    let positions = JSON.parse(localStorage.getItem('stickd-positions') || '{}');
+    let currentMode  = localStorage.getItem('stickd-mode')  || 'grid';
+    let currentTheme = localStorage.getItem('stickd-theme') || 'dark';
+
+    let editingId   = null;      // ID of note being edited (null = creating new)
+    let activePanel = 'board';   // 'board' | 'timelist' | 'done'
+    let dragState   = null;      // drag-and-drop state
+    let timerTick   = null;      // setInterval ID for timer
+
+    // Form state (used by the modal)
+    let formState = {
+      color: 'yellow',
+      size: 'medium',
+      fontsize: '22',
+      priority: 'normal',
+      bold: false,
+      underline: false,
+      saturated: false,
+    };
+
+    /* ==========================================================
+       TIMER SYSTEM
+       Every second, increment elapsed time for running timers
+       ========================================================== */
+    function startTimerTick() {
+      if (timerTick) return;
+      timerTick = setInterval(() => {
+        let changed = false;
+        notes.forEach(note => {
+          if (note.timerRunning) {
+            note.timerElapsed = (note.timerElapsed || 0) + 1;
+            changed = true;
+          }
+        });
+        if (changed) {
+          saveNotes();
+          updateTimerDisplays();
+        }
+      }, 1000);
+    }
+
+    function updateTimerDisplays() {
+      notes.forEach(note => {
+        const valEl = document.querySelector(`[data-note-id="${note.id}"] .timer-value`);
+        if (valEl) valEl.textContent = formatTime(note.timerElapsed || 0);
+
+        const btnEl = document.querySelector(`[data-note-id="${note.id}"] .btn-timer`);
+        if (btnEl) {
+          btnEl.classList.toggle('running', !!note.timerRunning);
+          btnEl.classList.toggle('paused', !note.timerRunning && (note.timerElapsed || 0) > 0);
+          btnEl.textContent = note.timerRunning ? '⏸' : '▶';
+        }
+      });
+    }
+
+    function formatTime(seconds) {
+      const h = Math.floor(seconds / 3600);
+      const m = Math.floor((seconds % 3600) / 60);
+      const s = seconds % 60;
+      if (h > 0) return `${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+      return `${m}:${String(s).padStart(2,'0')}`;
+    }
+
+    function toggleTimer(noteId, event) {
+      if (event) { event.stopPropagation(); event.preventDefault(); }
+      const note = notes.find(n => n.id === noteId);
+      if (!note) return;
+      note.timerRunning = !note.timerRunning;
+      saveNotes();
+      updateTimerDisplays();
+    }
+
+    /* ==========================================================
+       ESCALATION HELPERS
+       ========================================================== */
+    function getEscalationLevel(note) {
+      if (note.priority !== 'important') return 0;
+      return Math.min(note.openings || 0, 5);
+    }
+
+    function getEscalationColor(colorName, level) {
+      const color = COLORS.find(c => c.name === colorName) || COLORS[0];
+      if (level > 0 && level <= 5) return color.lv[level - 1];
+      return color.vivid;
+    }
+
+    function recordOpening(noteId) {
+      const note = notes.find(n => n.id === noteId);
+      if (!note || note.priority !== 'important') return;
+      note.openings = Math.min((note.openings || 0) + 1, 5);
+      saveNotes();
+    }
+
+    function getNoteColor(note) {
+      const color = COLORS.find(c => c.name === note.color) || COLORS[0];
+      if (note.priority === 'important') return getEscalationColor(note.color, getEscalationLevel(note));
+      if (note.priority === 'minimal') return color.grey;
+      return color.pastel;
+    }
+
+    /* ==========================================================
+       INIT — runs on page load
+       ========================================================== */
+    function init() {
+      if (currentTheme === 'light') document.body.classList.add('light');
+      setMode(currentMode);
+      buildColorPicker();
+      updateDoneCounter();
+      render();
+      startTimerTick();
+
+      // Drag event listeners
+      document.addEventListener('mousemove', onDragMove);
+      document.addEventListener('mouseup', onDragEnd);
+      document.addEventListener('touchmove', onDragMove, { passive: false });
+      document.addEventListener('touchend', onDragEnd);
+
+      // Click on empty board space to create a note
+      document.getElementById('board').addEventListener('click', function(event) {
+        if (event.target === this || event.target.closest('.empty-state')) {
+          openModal();
+        }
+      });
+    }
+
+    /* ==========================================================
+       COLOR PICKER (in modal)
+       ========================================================== */
+    function buildColorPicker() {
+      const container = document.getElementById('colorPicker');
+      container.innerHTML = '';
+      COLORS.forEach(color => {
+        const swatch = document.createElement('div');
+        swatch.className = 'color-swatch' + (formState.color === color.name ? ' selected' : '');
+        swatch.style.background = color.vivid;
+        swatch.onclick = () => {
+          formState.color = color.name;
+          container.querySelectorAll('.color-swatch').forEach(s => s.classList.remove('selected'));
+          swatch.classList.add('selected');
+        };
+        container.appendChild(swatch);
+      });
+    }
+
+    /* ==========================================================
+       MODAL OPTION HELPERS
+       ========================================================== */
+    function selectOption(type, value, button) {
+      formState[type] = value;
+      button.parentElement.querySelectorAll('.option-btn').forEach(b => b.classList.remove('selected'));
+      button.classList.add('selected');
+    }
+
+    // Toggle bold/underline/saturated checkboxes
+    function toggleStyle(styleName) {
+      formState[styleName] = !formState[styleName];
+      syncStyleToggles();
+    }
+
+    // Sync checkbox UI to formState (used when opening modal too)
+    function syncStyleToggles() {
+      document.getElementById('toggleBold').classList.toggle('on', !!formState.bold);
+      document.getElementById('toggleUnderline').classList.toggle('on', !!formState.underline);
+      document.getElementById('toggleSaturated').classList.toggle('on', !!formState.saturated);
+    }
+
+    /* ==========================================================
+       MODE & THEME
+       ========================================================== */
+    function setMode(mode) {
+      currentMode = mode;
+      localStorage.setItem('stickd-mode', mode);
+      const board = document.getElementById('board');
+      board.className = (mode === 'grid') ? 'board grid-mode' : 'board chaos-mode';
+      if (activePanel !== 'board') board.classList.add('hidden');
+      document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+      render();
+    }
+
+    function toggleTheme() {
+      currentTheme = (currentTheme === 'dark') ? 'light' : 'dark';
+      localStorage.setItem('stickd-theme', currentTheme);
+      document.body.classList.toggle('light', currentTheme === 'light');
+    }
+
+    function updateDoneCounter() {
+      document.getElementById('doneCountNum').textContent = doneNotes.length;
+      document.getElementById('doneOverlayNum').textContent = doneNotes.length;
+    }
+
+    /* ==========================================================
+       PANEL SWITCHING (board / timelist / done)
+       ========================================================== */
+    function showPanel(panelName) {
+      activePanel = panelName;
+      document.getElementById('board').classList.toggle('hidden', panelName !== 'board');
+      document.getElementById('timelistPanel').classList.toggle('hidden', panelName !== 'timelist');
+      document.getElementById('donePanel').classList.toggle('hidden', panelName !== 'done');
+      document.getElementById('fabBtn').style.display = (panelName === 'board') ? 'flex' : 'none';
+      document.getElementById('modeToggle').style.display = (panelName === 'board') ? 'flex' : 'none';
+      document.getElementById('timelistBtn').classList.toggle('active', panelName === 'timelist');
+      document.getElementById('doneCounter').classList.toggle('active', panelName === 'done');
+      document.getElementById('doneOverlay').style.display = (panelName === 'board') ? '' : 'none';
+
+      if (panelName === 'timelist') renderTimeList();
+      if (panelName === 'done')     renderDonePanel();
+      if (panelName === 'board')    render();
+    }
+
+    function toggleTimeList() { showPanel(activePanel === 'timelist' ? 'board' : 'timelist'); }
+    function toggleDonePanel() { showPanel(activePanel === 'done' ? 'board' : 'done'); }
+
+    /* ==========================================================
+       TIME LIST RENDERING
+       ========================================================== */
+    function renderTimeList() {
+      const panel = document.getElementById('timelistPanel');
+      const activeNotes = [...notes].sort((a, b) => b.created - a.created);
+      const completedNotes = [...doneNotes].sort((a, b) => (b.doneAt || b.created) - (a.doneAt || a.created));
+
+      let html = `<div class="tl-section-title">Aktivní úkoly (${activeNotes.length})</div>`;
+      if (!activeNotes.length) html += `<p style="color:var(--muted);font-size:13px;margin-bottom:24px;">Žádné aktivní poznámky.</p>`;
+      activeNotes.forEach(note => { html += buildTimeListItem(note, false); });
+
+      html += `<div class="tl-section-title done-section" style="margin-top:28px;">Dokončené (${completedNotes.length})</div>`;
+      if (!completedNotes.length) html += `<p style="color:var(--muted);font-size:13px;">Zatím nic dokončeno.</p>`;
+      completedNotes.forEach(note => { html += buildTimeListItem(note, true); });
+
+      panel.innerHTML = html;
+    }
+
+    function buildTimeListItem(note, isDone) {
+      const color = COLORS.find(c => c.name === note.color) || COLORS[0];
+      const date = new Date(note.created);
+      const dateStr = date.toLocaleDateString('cs-CZ', { day: 'numeric', month: 'short', year: 'numeric' });
+      const timeStr = date.toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' });
+      const age = getAge(note.created);
+
+      const priorityClass = isDone ? 'done' : note.priority;
+      const priorityLabel = isDone ? '✓ Hotovo'
+        : note.priority === 'important' ? 'Důležitá'
+        : note.priority === 'minimal' ? 'Minimální'
+        : 'Normální';
+
+      const timerLine = (note.timerElapsed || 0) > 0
+        ? `<span style="color:var(--accent-orange)">⏱ Takhle dlouho si to reálně dělala: <b>${formatTime(note.timerElapsed)}</b></span>`
+        : `<span style="opacity:0.5">⏱ Tahle úloha se neměřila</span>`;
+
+      return `
+        <div class="tl-item ${isDone ? 'done-item' : ''}">
+          <div class="tl-color-dot" style="background:${color.vivid}"></div>
+          <div class="tl-body">
+            <div class="tl-text">${escapeHtml(note.text)}</div>
+            <div class="tl-meta">
+              <span>📅 ${dateStr} ${timeStr}</span>
+              <span>⏳ Tahle poznámka existuje: ${age}</span>
+            </div>
+            <div class="tl-meta">${timerLine}</div>
+          </div>
+          <div class="tl-priority-badge ${priorityClass}">${priorityLabel}</div>
+        </div>
+      `;
+    }
+
+    function getAge(timestamp) {
+      const minutes = Math.floor((Date.now() - timestamp) / 60000);
+      if (minutes < 1) return 'teď';
+      if (minutes < 60) return minutes + ' min';
+      const hours = Math.floor(minutes / 60);
+      if (hours < 24) return hours + 'h ' + (minutes % 60) + 'm';
+      const days = Math.floor(hours / 24);
+      if (days === 1) return '1 den';
+      if (days < 5) return days + ' dny';
+      if (days < 30) return days + ' dní';
+      const months = Math.floor(days / 30);
+      return months === 1 ? '1 měsíc' : months + ' měsíců';
+    }
+
+    /* ==========================================================
+       DONE PANEL RENDERING
+       ========================================================== */
+    function renderDonePanel() {
+      const panel = document.getElementById('donePanel');
+      const sorted = [...doneNotes].sort((a, b) => (b.doneAt || b.created) - (a.doneAt || a.created));
+
+      let html = `
+        <div class="done-panel-header">
+          <button class="back-btn" onclick="showPanel('board')">← Zpět</button>
+          <h2>✓ ${sorted.length} úkol${sorted.length !== 1 ? 'ů' : ''} dokončeno</h2>
+        </div>
+      `;
+
+      if (!sorted.length) {
+        html += `<p style="color:var(--muted);font-size:14px;text-align:center;margin-top:60px;">Zatím žádné dokončené úkoly. Nevzdávej to!</p>`;
+      }
+
+      sorted.forEach((note, index) => {
+        const color = COLORS.find(c => c.name === note.color) || COLORS[0];
+        const date = new Date(note.doneAt || note.created);
+        const dateStr = date.toLocaleDateString('cs-CZ', { day: 'numeric', month: 'short', year: 'numeric' });
+        const timeStr = date.toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' });
+        const timer = (note.timerElapsed || 0) > 0 ? ` · ⏱ ${formatTime(note.timerElapsed)}` : '';
+
+        html += `
+          <div class="done-note-card" style="background:${color.pastel}">
+            <div class="done-card-body">
+              <div class="done-card-text" style="font-size:${Math.min(note.fontsize || 22, 28)}px">${escapeHtml(note.text)}</div>
+              <div class="done-card-meta">Dokončeno ${dateStr} ${timeStr}${timer}</div>
+            </div>
+            <button class="revive-btn" onclick="reviveNote(${index})">↩ Obnovit</button>
+          </div>
+        `;
+      });
+
+      panel.innerHTML = html;
+    }
+
+    function reviveNote(sortedIndex) {
+      const sorted = [...doneNotes].sort((a, b) => (b.doneAt || b.created) - (a.doneAt || a.created));
+      const note = sorted[sortedIndex];
+      const realIndex = doneNotes.findIndex(n => n.id === note.id);
+      if (realIndex > -1) doneNotes.splice(realIndex, 1);
+
+      delete note.doneAt;
+      note.timerRunning = false;
+      notes.push(note);
+
+      saveNotes();
+      saveDone();
+      updateDoneCounter();
+      renderDonePanel();
+    }
+
+    /* ==========================================================
+       NOTE ACTIONS (directly on note — no modal needed)
+       ========================================================== */
+
+    // Toggle glow — updates DOM directly (no re-render = no flicker)
+    function toggleGlow(noteId, event) {
+      if (event) { event.stopPropagation(); event.preventDefault(); }
+      const note = notes.find(n => n.id === noteId);
+      if (!note) return;
+      note.glow = !note.glow;
+      saveNotes();
+
+      const noteEl = document.querySelector(`[data-note-id="${noteId}"]`);
+      if (noteEl) {
+        noteEl.classList.toggle('glow-on', note.glow);
+        const btn = noteEl.querySelector('.btn-glow');
+        if (btn) btn.classList.toggle('active', note.glow);
+        const svg = btn?.querySelector('svg');
+        if (svg) svg.setAttribute('fill', note.glow ? 'currentColor' : 'none');
+      }
+    }
+
+    // Toggle important — full re-render needed (changes layout)
+    function toggleImportant(noteId, event) {
+      if (event) { event.stopPropagation(); event.preventDefault(); }
+      const note = notes.find(n => n.id === noteId);
+      if (!note) return;
+      note.priority = (note.priority === 'important') ? 'normal' : 'important';
+      if (note.priority !== 'important') note.openings = 0;
+      saveNotes();
+      render();
+    }
+
+    // Mark as done
+    function markDone(noteId, event) {
+      if (event) { event.stopPropagation(); event.preventDefault(); }
+      const index = notes.findIndex(n => n.id === noteId);
+      if (index === -1) return;
+
+      // Get position for sparkles
+      const noteEl = document.querySelector(`[data-note-id="${noteId}"]`);
+      let sparkleX = window.innerWidth - 80;
+      let sparkleY = window.innerHeight / 2;
+      if (noteEl) {
+        const rect = noteEl.getBoundingClientRect();
+        sparkleX = rect.left + rect.width / 2;
+        sparkleY = rect.top + rect.height / 2;
+      }
+
+      // Move note to done
+      const doneNote = { ...notes[index], doneAt: Date.now(), timerRunning: false };
+      doneNotes.push(doneNote);
+      notes.splice(index, 1);
+      delete positions[noteId];
+
+      saveNotes(); saveDone(); savePositions(); updateDoneCounter(); render();
+
+      // Celebrate!
+      triggerSparkles(sparkleX, sparkleY);
+      const overlay = document.getElementById('doneOverlay');
+      overlay.classList.add('celebrating');
+      setTimeout(() => overlay.classList.remove('celebrating'), 1200);
+    }
+
+    // Quick delete (from note button)
+    function quickDelete(noteId, event) {
+      if (event) { event.stopPropagation(); event.preventDefault(); }
+      if (!confirm('Smazat tuto poznámku?')) return;
+      delete positions[noteId];
+      savePositions();
+      notes = notes.filter(n => n.id !== noteId);
+      saveNotes();
+      render();
+    }
+
+    /* ==========================================================
+       SPARKLE EFFECTS
+       ========================================================== */
+    function triggerSparkles(cx, cy) {
+      const container = document.getElementById('sparkleContainer');
+      const colors = ['#22c55e', '#4ade80', '#86efac', '#fbbf24', '#fde68a', '#fff'];
+      const stars = ['✦', '✧', '★', '✨', '🎉'];
+
+      // Dot sparkles
+      for (let i = 0; i < 14; i++) {
+        const dot = document.createElement('div');
+        dot.className = 'sparkle';
+        const angle = (Math.PI * 2 * i / 14) + (Math.random() - 0.5) * 0.5;
+        const dist = 30 + Math.random() * 80;
+        dot.style.left = (cx + Math.cos(angle) * dist) + 'px';
+        dot.style.top  = (cy + Math.sin(angle) * dist) + 'px';
+        const size = 4 + Math.random() * 8;
+        dot.style.width = size + 'px';
+        dot.style.height = size + 'px';
+        dot.style.background = colors[Math.floor(Math.random() * colors.length)];
+        dot.style.animationDuration = (0.6 + Math.random() * 0.8) + 's';
+        container.appendChild(dot);
+        setTimeout(() => dot.remove(), 1500);
+      }
+
+      // Star sparkles
+      for (let i = 0; i < 6; i++) {
+        const star = document.createElement('div');
+        star.className = 'sparkle-star';
+        star.textContent = stars[Math.floor(Math.random() * stars.length)];
+        const angle = (Math.PI * 2 * i / 6) + Math.random() * 0.8;
+        const dist = 20 + Math.random() * 60;
+        star.style.left = (cx + Math.cos(angle) * dist) + 'px';
+        star.style.top  = (cy + Math.sin(angle) * dist) + 'px';
+        star.style.color = colors[Math.floor(Math.random() * colors.length)];
+        star.style.fontSize = (16 + Math.random() * 16) + 'px';
+        star.style.animationDuration = (0.7 + Math.random() * 0.5) + 's';
+        container.appendChild(star);
+        setTimeout(() => star.remove(), 1500);
+      }
+    }
+
+    /* ==========================================================
+       BOARD RENDERING
+       ========================================================== */
+    function render() {
+      if (activePanel !== 'board') return;
+      const board = document.getElementById('board');
+      board.innerHTML = '';
+
+      if (!notes.length) {
+        board.className = 'board grid-mode';
+        board.innerHTML = `
+          <div class="empty-state">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+              <rect x="3" y="3" width="18" height="18" rx="2"/>
+              <line x1="12" y1="8" x2="12" y2="16"/>
+              <line x1="8" y1="12" x2="16" y2="12"/>
+            </svg>
+            <h3>Žádné poznámky!</h3>
+            <p>Klikni kamkoliv nebo na + a přidej svou první poznámku.</p>
+          </div>
+        `;
+        return;
+      }
+
+      if (currentMode === 'chaos') renderChaosMode(board);
+      else renderGridMode(board);
+    }
+
+    function renderGridMode(board) {
+      const ordered = [...notes].sort((a, b) =>
+        (positions[a.id]?.gridOrder ?? Infinity) - (positions[b.id]?.gridOrder ?? Infinity)
+      );
+      ordered.forEach((note, i) => {
+        const el = createNoteElement(note);
+        el.classList.add('animate-in');
+        el.style.animationDelay = `${i * 0.05}s`;
+        board.appendChild(el);
+      });
+    }
+
+    function renderChaosMode(board) {
+      const placed = [];
+      const padding = 20;
+      const boardWidth = board.clientWidth || window.innerWidth;
+
+      notes.forEach((note, i) => {
+        const el = createNoteElement(note);
+        const w = note.size === 'small' ? 180 : note.size === 'large' ? 320 : 240;
+        const h = note.size === 'small' ? 160 : note.size === 'large' ? 300 : 220;
+
+        // Get or generate position
+        const savedPos = positions[note.id]?.chaos;
+        let x, y;
+        if (savedPos) {
+          x = savedPos.x;
+          y = savedPos.y;
+        } else {
+          let attempts = 0, found = false;
+          while (attempts < 80) {
+            x = Math.random() * (boardWidth - w - padding * 2) + padding;
+            y = Math.random() * Math.max(800, notes.length * 160) + padding;
+            const overlaps = placed.some(p =>
+              x < p.x + p.w + 12 && x + w + 12 > p.x &&
+              y < p.y + p.h + 12 && y + h + 12 > p.y
+            );
+            if (!overlaps) { found = true; break; }
+            attempts++;
+          }
+          if (!found) {
+            x = padding + (i % 3) * (w + 20);
+            y = padding + Math.floor(i / 3) * (h + 20);
+          }
+          if (!positions[note.id]) positions[note.id] = {};
+          positions[note.id].chaos = { x, y };
+          savePositions();
+        }
+
+        placed.push({ x, y, w, h });
+
+        // Get or generate tilt angle (saved per note for consistency)
+        let tilt = positions[note.id]?.tilt;
+        if (tilt === undefined) {
+          tilt = (Math.random() - 0.5) * 14; // range: -7 to +7 degrees
+          if (!positions[note.id]) positions[note.id] = {};
+          positions[note.id].tilt = tilt;
+          savePositions();
+        }
+
+        el.style.left = x + 'px';
+        el.style.top = y + 'px';
+        el.style.transform = `rotate(${tilt}deg)`;
+
+        board.appendChild(el);
+      });
+
+      // Ensure board is tall enough for all notes
+      const maxBottom = placed.reduce((max, p) => Math.max(max, p.y + p.h + 40), 400);
+      board.style.minHeight = maxBottom + 'px';
+    }
+
+    /* ==========================================================
+       CREATE NOTE ELEMENT (the actual sticky note DOM node)
+       ========================================================== */
+    function createNoteElement(note) {
+      const el = document.createElement('div');
+      const level = getEscalationLevel(note);
+      const esc = level > 0 ? ESCALATION[level - 1] : null;
+
+      // Build class list
+      el.className = `note size-${note.size} priority-${note.priority}`;
+      if (note.bold)      el.classList.add('style-bold');
+      if (note.underline) el.classList.add('style-underline');
+      if (note.saturated) el.classList.add('style-saturated');
+      if (level >= 2)     el.classList.add(`esc-${Math.min(level, 5)}`);
+      if (note.glow)      el.classList.add('glow-on');
+
+      el.style.backgroundColor = getNoteColor(note);
+      el.dataset.noteId = note.id;
+
+      // Escalation scale (grid mode only — chaos uses tilt)
+      if (esc && esc.scale > 1 && currentMode === 'grid') {
+        el.style.transform = `scale(${esc.scale})`;
+        el.style.marginBottom = `${(esc.scale - 1) * 40}px`;
+        el.style.marginLeft = `${(esc.scale - 1) * 15}px`;
+        el.style.marginRight = `${(esc.scale - 1) * 15}px`;
+      }
+
+      const fontSize = (note.fontsize || 22) + (esc ? esc.fontBoost : 0);
+
+      // Priority badge
+      const badge = (note.priority !== 'normal')
+        ? `<div class="note-badge ${note.priority}">${note.priority === 'important' ? '⚡ Důležitá' : '○ Minimální'}</div>`
+        : '';
+
+      // Timer state
+      const timerSeconds = note.timerElapsed || 0;
+      const timerRunning = !!note.timerRunning;
+      const timerLabel = (timerSeconds > 0 || timerRunning) ? formatTime(timerSeconds) : '0:00';
+      const timerClass = timerRunning ? 'running' : (timerSeconds > 0 ? 'paused' : '');
+      const timerText = timerRunning ? '⏸' : '▶';
+
+      // Important button active state
+      const impActive = (note.priority === 'important') ? 'active' : '';
+
+      el.innerHTML = `
+        ${badge}
+        <div class="note-text" style="font-size:${fontSize}px">${escapeHtml(note.text)}</div>
+
+        <div class="note-bottom">
+          <div class="note-bottom-left">
+            <button class="action-btn btn-timer ${timerClass}"
+              title="${timerRunning ? 'Pauza' : 'Start'}"
+              onmousedown="event.stopPropagation()" ontouchstart="event.stopPropagation()"
+              onclick="toggleTimer('${note.id}', event)">${timerText}</button>
+            <div class="note-timer"><span class="timer-value">${timerLabel}</span></div>
+          </div>
+
+          <div class="note-bottom-right">
+            <button class="action-btn btn-glow ${note.glow ? 'active' : ''}"
+              title="Záře"
+              onmousedown="event.stopPropagation()" ontouchstart="event.stopPropagation()"
+              onclick="toggleGlow('${note.id}', event)">
+              <svg viewBox="0 0 24 24" fill="${note.glow ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="4"/>
+                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+              </svg>
+            </button>
+
+            <button class="action-btn btn-important ${impActive}"
+              title="Důležitá"
+              onmousedown="event.stopPropagation()" ontouchstart="event.stopPropagation()"
+              onclick="toggleImportant('${note.id}', event)">!</button>
+
+            <button class="action-btn btn-delete"
+              title="Smazat"
+              onmousedown="event.stopPropagation()" ontouchstart="event.stopPropagation()"
+              onclick="quickDelete('${note.id}', event)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="3 6 5 6 21 6"/>
+                <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/>
+              </svg>
+            </button>
+
+            <button class="action-btn btn-done"
+              title="Hotovo"
+              onmousedown="event.stopPropagation()" ontouchstart="event.stopPropagation()"
+              onclick="markDone('${note.id}', event)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <polyline points="20 6 9 17 4 12"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      `;
+
+      // Drag listeners
+      el.addEventListener('mousedown', (ev) => onDragStart(ev, el, note.id));
+      el.addEventListener('touchstart', (ev) => onDragStart(ev, el, note.id), { passive: false });
+
+      return el;
+    }
+
+    /* ==========================================================
+       DRAG & DROP
+       ========================================================== */
+    function getPointer(event) {
+      if (event.touches && event.touches.length > 0) {
+        return { x: event.touches[0].clientX, y: event.touches[0].clientY };
+      }
+      return { x: event.clientX, y: event.clientY };
+    }
+
+    function onDragStart(event, element, noteId) {
+      if (document.getElementById('modalOverlay').classList.contains('open')) return;
+      if (event.target.closest('.note-bottom')) return;
+      event.preventDefault();
+
+      const pointer = getPointer(event);
+      const rect = element.getBoundingClientRect();
+
+      dragState = {
+        el: element,
+        noteId: noteId,
+        startX: pointer.x,
+        startY: pointer.y,
+        offsetX: pointer.x - rect.left,
+        offsetY: pointer.y - rect.top,
+        moved: false,
+      };
+    }
+
+    function onDragMove(event) {
+      if (!dragState) return;
+
+      const pointer = getPointer(event);
+      const dx = pointer.x - dragState.startX;
+      const dy = pointer.y - dragState.startY;
+
+      // Threshold: don't start drag until 5px movement
+      if (!dragState.moved && Math.abs(dx) < 5 && Math.abs(dy) < 5) return;
+
+      dragState.moved = true;
+      event.preventDefault();
+      dragState.el.classList.add('dragging');
+
+      if (currentMode === 'chaos') {
+        const board = document.getElementById('board');
+        const boardRect = board.getBoundingClientRect();
+        dragState.el.style.left = Math.max(0, pointer.x - boardRect.left - dragState.offsetX + board.scrollLeft) + 'px';
+        dragState.el.style.top  = Math.max(0, pointer.y - boardRect.top - dragState.offsetY + board.scrollTop) + 'px';
+      } else {
+        dragState.el.style.transform = `translate(${dx}px, ${dy}px)`;
+        dragState.el.style.zIndex = 1000;
+      }
+    }
+
+    function onDragEnd(event) {
+      if (!dragState) return;
+
+      const { el, noteId, moved } = dragState;
+      el.classList.remove('dragging');
+
+      // If not moved, it's a click → open modal
+      if (!moved) {
+        dragState = null;
+        recordOpening(noteId);
+        openModal(noteId);
+        return;
+      }
+
+      if (currentMode === 'chaos') {
+        // Save new position
+        if (!positions[noteId]) positions[noteId] = {};
+        positions[noteId].chaos = {
+          x: parseFloat(el.style.left),
+          y: parseFloat(el.style.top),
+        };
+        savePositions();
+      } else {
+        // Grid mode: reorder
+        el.style.transform = '';
+        el.style.zIndex = '';
+        const pointer = getPointer(event.changedTouches ? event.changedTouches[0] || event : event);
+        const allNotes = [...document.getElementById('board').querySelectorAll('.note')];
+
+        let dropIndex = allNotes.length - 1;
+        for (let i = 0; i < allNotes.length; i++) {
+          if (allNotes[i] === el) continue;
+          const rect = allNotes[i].getBoundingClientRect();
+          if (pointer.y < rect.top + rect.height / 2 ||
+              (pointer.y < rect.bottom && pointer.x < rect.left + rect.width / 2)) {
+            dropIndex = i;
+            break;
+          }
+        }
+
+        const ordered = [...notes].sort((a, b) =>
+          (positions[a.id]?.gridOrder ?? Infinity) - (positions[b.id]?.gridOrder ?? Infinity)
+        );
+        const fromIndex = ordered.findIndex(n => n.id === noteId);
+        if (fromIndex > -1) {
+          const [movedNote] = ordered.splice(fromIndex, 1);
+          ordered.splice(Math.min(dropIndex, ordered.length), 0, movedNote);
+          ordered.forEach((n, i) => {
+            if (!positions[n.id]) positions[n.id] = {};
+            positions[n.id].gridOrder = i;
+          });
+          savePositions();
+        }
+        render();
+      }
+
+      dragState = null;
+    }
+
+    /* ==========================================================
+       MODAL (Open / Close / Save / Delete)
+       ========================================================== */
+    function openModal(noteId = null) {
+      editingId = noteId;
+      const title = document.getElementById('modalTitle');
+      const deleteBtn = document.getElementById('modalDeleteBtn');
+      const textarea = document.getElementById('noteText');
+
+      if (noteId) {
+        // EDITING existing note
+        const note = notes.find(n => n.id === noteId);
+        if (!note) return;
+        title.textContent = 'Upravit poznámku';
+        textarea.value = note.text;
+        formState = {
+          color: note.color,
+          size: note.size,
+          fontsize: String(note.fontsize || 22),
+          priority: note.priority,
+          bold: !!note.bold,
+          underline: !!note.underline,
+          saturated: !!note.saturated,
+        };
+        deleteBtn.style.display = 'block';
+      } else {
+        // CREATING new note
+        title.textContent = 'Nová poznámka';
+        textarea.value = '';
+        formState = {
+          color: 'yellow',
+          size: 'medium',
+          fontsize: '22',
+          priority: 'normal',
+          bold: false,
+          underline: false,
+          saturated: false,
+        };
+        deleteBtn.style.display = 'none';
+      }
+
+      // Sync all form UI to formState
+      buildColorPicker();
+      document.querySelectorAll('[data-size]').forEach(b => b.classList.toggle('selected', b.dataset.size === formState.size));
+      document.querySelectorAll('[data-fontsize]').forEach(b => b.classList.toggle('selected', b.dataset.fontsize === formState.fontsize));
+      document.querySelectorAll('[data-priority]').forEach(b => b.classList.toggle('selected', b.dataset.priority === formState.priority));
+      syncStyleToggles();
+
+      document.getElementById('modalOverlay').classList.add('open');
+      setTimeout(() => textarea.focus(), 100);
+    }
+
+    function closeModal() {
+      document.getElementById('modalOverlay').classList.remove('open');
+      editingId = null;
+    }
+
+    function saveNote() {
+      const text = document.getElementById('noteText').value.trim();
+      if (!text) {
+        document.getElementById('noteText').style.borderColor = '#ef4444';
+        setTimeout(() => document.getElementById('noteText').style.borderColor = '', 1500);
+        return;
+      }
+
+      if (editingId) {
+        // Update existing note
+        const index = notes.findIndex(n => n.id === editingId);
+        if (index > -1) {
+          notes[index] = {
+            ...notes[index],
+            text: text,
+            color: formState.color,
+            size: formState.size,
+            fontsize: parseInt(formState.fontsize),
+            priority: formState.priority,
+            bold: formState.bold,
+            underline: formState.underline,
+            saturated: formState.saturated,
+          };
+          if (formState.priority !== 'important') notes[index].openings = 0;
+        }
+      } else {
+        // Create new note
+        notes.push({
+          id: Date.now().toString(36) + Math.random().toString(36).substr(2, 5),
+          text: text,
+          color: formState.color,
+          size: formState.size,
+          fontsize: parseInt(formState.fontsize),
+          priority: formState.priority,
+          bold: formState.bold,
+          underline: formState.underline,
+          saturated: formState.saturated,
+          created: Date.now(),
+          openings: 0,
+          glow: false,
+          timerElapsed: 0,
+          timerRunning: false,
+        });
+      }
+
+      saveNotes();
+      closeModal();
+      render();
+    }
+
+    function deleteNote() {
+      if (!editingId) return;
+      if (!confirm('Smazat tuto poznámku?')) return;
+      delete positions[editingId];
+      savePositions();
+      notes = notes.filter(n => n.id !== editingId);
+      saveNotes();
+      closeModal();
+      render();
+    }
+
+    /* ==========================================================
+       LOCAL STORAGE HELPERS
+       ========================================================== */
+    function saveNotes()     { localStorage.setItem('stickd-notes',     JSON.stringify(notes)); }
+    function saveDone()      { localStorage.setItem('stickd-done',      JSON.stringify(doneNotes)); }
+    function savePositions() { localStorage.setItem('stickd-positions', JSON.stringify(positions)); }
+
+    /* ==========================================================
+       UTILITY
+       ========================================================== */
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    /* ==========================================================
+       DEV TOOLS (Ctrl+Shift+D to toggle)
+       ========================================================== */
+    function devToggleBar() {
+      document.getElementById('devBar').classList.toggle('hidden');
+    }
+
+    function devSimulateOpening() {
+      let changed = false;
+      notes.forEach(n => {
+        if (n.priority === 'important' && (n.openings || 0) < 5) {
+          n.openings = (n.openings || 0) + 1;
+          changed = true;
+        }
+      });
+      if (changed) { saveNotes(); render(); }
+      else alert('Vše na maximu (5).');
+    }
+
+    function devResetOpenings() {
+      notes.forEach(n => { n.openings = 0; });
+      saveNotes();
+      render();
+    }
+
+    /* ==========================================================
+       KEYBOARD SHORTCUTS
+       ========================================================== */
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape') closeModal();
+      if (event.ctrlKey && event.shiftKey && event.key === 'D') {
+        event.preventDefault();
+        devToggleBar();
+      }
+    });
+
+    /* ==========================================================
+       START THE APP
+       ========================================================== */
+    init();
+  </script>
+</body>
+</html>
